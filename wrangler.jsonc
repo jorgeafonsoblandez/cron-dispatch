@@ -1,0 +1,29 @@
+// cron-dispatch: starts GitHub Actions workflows on Cloudflare cron triggers.
+// 1. List your crons in triggers.crons (UTC).
+// 2. List what to start in vars.TARGETS. A target with no "cron" runs on every trigger.
+// 3. npx wrangler secret put GITHUB_TOKEN   (fine-grained token, "Actions: Read and write")
+// 4. npm run check && npx wrangler deploy
+{
+  "name": "cron-dispatch",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // No public URL: the Worker only runs on its crons.
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    "crons": ["17 */3 * * *", "0 6 * * 1"]
+  },
+  "vars": {
+    "TARGETS": [
+      { "repo": "your-name/your-site", "workflow": "deploy.yml", "cron": "17 */3 * * *" },
+      {
+        "repo": "your-name/your-repo",
+        "workflow": "weekly-report.yml",
+        "ref": "main",
+        "cron": "0 6 * * 1",
+        "inputs": { "days": 7 }
+      }
+    ]
+  },
+  "observability": { "enabled": true }
+}

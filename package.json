@@ -1,0 +1,14 @@
+{
+  "name": "cron-dispatch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Start GitHub Actions workflows on time from a Cloudflare cron trigger.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "check": "node scripts/check.mjs",
+    "deploy": "node scripts/check.mjs && npx wrangler deploy"
+  },
+  "engines": { "node": ">=20" }
+}

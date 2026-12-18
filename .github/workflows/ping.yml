@@ -1,0 +1,17 @@
+# A harmless workflow to point a target at while you test your setup.
+name: ping
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: Text to print
+        required: false
+        default: hello
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Started by ${{ github.triggering_actor }} with note '${NOTE}' at $(date -u +%FT%TZ)"
+        env:
+          NOTE: ${{ inputs.note }}
