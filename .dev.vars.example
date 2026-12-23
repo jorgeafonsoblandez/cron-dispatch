@@ -1,2 +1,4 @@
 # Copy to .dev.vars for `npx wrangler dev --test-scheduled`. Never commit .dev.vars.
 GITHUB_TOKEN=github_pat_...
+# Optional: POSTed a JSON message when a dispatch fails.
+# ALERT_WEBHOOK_URL=https://example.com/hook

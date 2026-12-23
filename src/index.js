@@ -93,6 +93,29 @@ export async function runCron(cron, env, options = {}) {
   return { started, failed, skipped: false };
 }
 
+/**
+ * Tell a webhook that dispatches failed. Optional: only when the secret ALERT_WEBHOOK_URL is set.
+ * The JSON body has `text` (Slack, Mattermost, Google Chat) and `content` (Discord) with the same message.
+ * Never throws: a broken alert must not hide the failure that caused it.
+ */
+export async function alertFailures(failed, total, cron, env, { fetchFn = fetch } = {}) {
+  const url = env.ALERT_WEBHOOK_URL;
+  if (!url || failed.length === 0) return false;
+  const message = `cron-dispatch: ${failed.length} of ${total} dispatches failed (cron "${cron}").\n${failed.join('\n')}`.slice(0, 1800);
+  try {
+    const res = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'cron-dispatch' },
+      body: JSON.stringify({ text: message, content: message }),
+    });
+    if (!res.ok) console.error(`Alert webhook answered ${res.status}.`);
+    return res.ok;
+  } catch (err) {
+    console.error(`Alert webhook failed: ${err.message}`);
+    return false;
+  }
+}
+
 export default {
   // No web routes: workers_dev is off in wrangler.jsonc. Anything that still reaches here gets a 404.
   fetch() {
@@ -103,6 +126,7 @@ export default {
     const { started, failed } = await runCron(controller.cron, env);
     for (const line of started) console.log(line);
     for (const line of failed) console.error(line);
+    await alertFailures(failed, started.length + failed.length, controller.cron, env);
     // Throwing marks this cron run as failed in the Cloudflare dashboard, so a broken token shows up there.
     if (failed.length) throw new Error(`${failed.length} of ${started.length + failed.length} dispatches failed.`);
   },

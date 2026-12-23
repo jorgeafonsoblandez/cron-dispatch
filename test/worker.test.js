@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import worker, { dispatch, runCron } from '../src/index.js';
+import worker, { alertFailures, dispatch, runCron } from '../src/index.js';
 
 const noWait = { delays: [0, 0], wait: async () => {} };
 
@@ -108,4 +108,22 @@ test('scheduled throws when a dispatch fails, so Cloudflare marks the run failed
 test('fetch has no routes', async () => {
   const res = await worker.fetch(new Request('https://x.example/'));
   assert.equal(res.status, 404);
+});
+
+test('alertFailures posts the failures to the webhook only when configured and something failed', async () => {
+  const f = fakeFetch([{ status: 200 }]);
+  assert.equal(await alertFailures(['a failed'], 2, '0 6 * * 1', {}, { fetchFn: f }), false);
+  assert.equal(await alertFailures([], 2, '0 6 * * 1', { ALERT_WEBHOOK_URL: 'https://h.example/x' }, { fetchFn: f }), false);
+  assert.equal(f.calls.length, 0);
+  const ok = await alertFailures(['me/site deploy.yml: boom'], 2, '0 6 * * 1', { ALERT_WEBHOOK_URL: 'https://h.example/x' }, { fetchFn: f });
+  assert.equal(ok, true);
+  assert.equal(f.calls[0].url, 'https://h.example/x');
+  assert.match(f.calls[0].body.text, /1 of 2 dispatches failed.*boom/s);
+  assert.equal(f.calls[0].body.content, f.calls[0].body.text);
+});
+
+test('alertFailures never throws when the webhook is down', async () => {
+  const f = fakeFetch([new Error('down')]);
+  const env = { ALERT_WEBHOOK_URL: 'https://h.example/x' };
+  assert.equal(await alertFailures(['x'], 1, 'c', env, { fetchFn: f }), false);
 });

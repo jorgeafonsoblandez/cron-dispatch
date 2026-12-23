@@ -70,6 +70,19 @@ Each firing starts all its targets in parallel. Network errors, 429 and 5xx are 
 If any target still fails, the run is marked failed in the Cloudflare dashboard with the reason in the logs,
 for example `you/site deploy.yml: GitHub answered 403 (the token lacks "Actions: Read and write" on this repository.)`.
 
+## Failure alerts
+
+The dashboard shows a failed run, but nobody watches it. To get a message instead, add a webhook URL as a secret:
+
+```sh
+npx wrangler secret put ALERT_WEBHOOK_URL
+```
+
+When any dispatch still fails after its retries, the Worker POSTs JSON `{ "text": "...", "content": "..." }` to that
+URL with the failure reasons (`text` is what Slack, Mattermost and Google Chat read, `content` is for Discord).
+Any other service that accepts a JSON POST works too. Without the secret nothing is sent. A failing webhook is
+logged and never hides the original error.
+
 ## Test it before you rely on it
 
 This repository has a harmless `ping` workflow. Fork it, point a target at `your-name/cron-dispatch` with
