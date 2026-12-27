@@ -1,9 +1,11 @@
 // Checks wrangler.jsonc before you deploy: TARGETS is valid, and every target cron is a real trigger.
-// Usage: node scripts/check.mjs [path/to/wrangler.jsonc]
+// Usage: node scripts/check.mjs [path/to/wrangler.jsonc] [--next[=N]]
+// --next lists the next N (default 3) fire times in UTC for every cron, and the targets each one starts.
 
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { checkCrons, parseTargets, validateTargets } from '../src/config.js';
+import { checkCrons, normCron, parseTargets, targetsFor, validateTargets } from '../src/config.js';
+import { nextRuns } from '../src/schedule.js';
 
 // Remove line and block comments and trailing commas outside strings, so JSON.parse can read JSONC.
 export function stripJsonc(text) {
@@ -77,7 +79,14 @@ export function checkConfig(config) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const path = process.argv[2] || 'wrangler.jsonc';
+  const args = process.argv.slice(2);
+  const nextArg = args.find((a) => a === '--next' || a.startsWith('--next='));
+  const count = nextArg?.includes('=') ? Number(nextArg.split('=')[1]) : 3;
+  if (nextArg && !(Number.isInteger(count) && count > 0)) {
+    console.error('--next=N needs a positive whole number.');
+    process.exit(2);
+  }
+  const path = args.find((a) => !a.startsWith('--')) || 'wrangler.jsonc';
   let config;
   try {
     config = JSON.parse(stripJsonc(readFileSync(path, 'utf8')));
@@ -90,4 +99,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const e of errors) console.error(`error: ${e}`);
   if (errors.length) process.exit(1);
   console.log(`OK: ${targets.length} target(s) on ${config.triggers.crons.length} cron(s).`);
+  if (nextArg) {
+    const now = new Date();
+    for (const cron of config.triggers.crons) {
+      console.log(`\n${cron}  (UTC)`);
+      let runs;
+      try {
+        runs = nextRuns(cron, now, count);
+      } catch (err) {
+        console.error(`  cannot read this cron: ${err.message}`);
+        process.exit(1);
+      }
+      for (const d of runs) console.log(`  ${d.toISOString().replace('T', ' ').slice(0, 16)}`);
+      const names = targetsFor(targets, normCron(cron)).map((t) => `${t.repo} ${t.workflow}`);
+      console.log(`  starts: ${names.join(', ') || 'nothing'}`);
+    }
+  }
 }

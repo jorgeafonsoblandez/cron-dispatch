@@ -55,6 +55,26 @@ No dependencies. No public URL: the Worker only runs on its crons.
 `npm run check` catches the mistake Cloudflare stays silent about: a target whose `cron` is not listed in
 `triggers.crons`, which would never run.
 
+To see when each cron fires next and which targets it starts (UTC), add `--next`:
+
+```sh
+npm run check -- --next=2
+```
+
+```
+OK: 2 target(s) on 2 cron(s).
+
+17 */3 * * *  (UTC)
+  2026-12-27 21:17
+  2026-12-28 00:17
+  starts: your-name/your-site deploy.yml
+
+0 6 * * 1  (UTC)
+  2026-12-28 06:00
+  2027-01-04 06:00
+  starts: your-name/your-repo weekly-report.yml
+```
+
 ## Targets
 
 | Field      | Required | Meaning |
