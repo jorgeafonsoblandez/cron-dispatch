@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import worker, { alertFailures, dispatch, runCron } from '../src/index.js';
+import worker, { alertFailures, dispatch, retryAfterMs, runCron } from '../src/index.js';
 
 const noWait = { delays: [0, 0], wait: async () => {} };
 
@@ -10,7 +10,7 @@ function fakeFetch(responses) {
     calls.push({ url, init, body: JSON.parse(init.body) });
     const next = responses.length > 1 ? responses.shift() : responses[0];
     if (next instanceof Error) throw next;
-    return new Response(next.status === 204 ? null : (next.body ?? ''), { status: next.status });
+    return new Response(next.status === 204 ? null : (next.body ?? ''), { status: next.status, headers: next.headers });
   };
   fn.calls = calls;
   return fn;
@@ -40,6 +40,40 @@ test('dispatch retries 5xx, 429 and network errors, then succeeds', async () => 
   const f = fakeFetch([{ status: 502 }, new Error('reset'), { status: 204 }]);
   await dispatch(target, { GITHUB_TOKEN: 't' }, { fetchFn: f, ...noWait });
   assert.equal(f.calls.length, 3);
+});
+
+test('dispatch waits for Retry-After on a rate limit, capped at 30 s, and retries a 403 rate limit', async () => {
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); };
+  const f = fakeFetch([
+    { status: 429, headers: { 'Retry-After': '5' } },
+    { status: 403, body: 'API rate limit exceeded', headers: { 'Retry-After': '999' } },
+    { status: 204 },
+  ]);
+  await dispatch(target, { GITHUB_TOKEN: 't' }, { fetchFn: f, delays: [2000, 8000], wait });
+  assert.deepEqual(waits, [5000, 30000]);
+  // A plain 403 (bad token permissions) is still not retried.
+  const g = fakeFetch([{ status: 403, body: 'Resource not accessible' }]);
+  await assert.rejects(dispatch(target, { GITHUB_TOKEN: 't' }, { fetchFn: g, ...noWait }), /Actions: Read and write/);
+  assert.equal(g.calls.length, 1);
+});
+
+test('retryAfterMs ignores missing or bad headers', () => {
+  assert.equal(retryAfterMs(new Response('', { headers: { 'retry-after': '3' } })), 3000);
+  assert.equal(retryAfterMs(new Response('')), null);
+  assert.equal(retryAfterMs(new Response('', { headers: { 'retry-after': 'soon' } })), null);
+});
+
+test('dispatch gives each request a timeout signal and retries when it fires', async () => {
+  const signals = [];
+  const f = async (url, init) => {
+    signals.push(init.signal);
+    if (signals.length === 1) throw new DOMException('The operation timed out.', 'TimeoutError');
+    return new Response(null, { status: 204 });
+  };
+  await dispatch(target, { GITHUB_TOKEN: 't' }, { fetchFn: f, ...noWait });
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every((x) => x instanceof AbortSignal));
 });
 
 test('dispatch gives up after the retries', async () => {

@@ -86,7 +86,8 @@ OK: 2 target(s) on 2 cron(s).
 | `inputs`   | no       | `workflow_dispatch` inputs, `{ "name": value }` |
 | `token`    | no       | Name of the secret holding the token for this target. Default `GITHUB_TOKEN`. Use it when repositories belong to different owners |
 
-Each firing starts all its targets in parallel. Network errors, 429 and 5xx are retried twice (after 2 s and 8 s).
+Each firing starts all its targets in parallel. Network errors, requests GitHub does not answer within 15 s, rate limits (429, or 403 "rate limit") and 5xx are retried twice (after 2 s and 8 s, or
+longer when GitHub sends a `Retry-After` header, up to 30 s).
 If any target still fails, the run is marked failed in the Cloudflare dashboard with the reason in the logs,
 for example `you/site deploy.yml: GitHub answered 403 (the token lacks "Actions: Read and write" on this repository.)`.
 

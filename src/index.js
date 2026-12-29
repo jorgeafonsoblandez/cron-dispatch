@@ -8,6 +8,8 @@ import { DEFAULT_TOKEN, parseTargets, targetsFor, validateTargets } from './conf
 
 const API = 'https://api.github.com';
 const RETRY_DELAYS_MS = [2000, 8000];
+const REQUEST_TIMEOUT_MS = 15000; // a request GitHub never answers must not hang the whole cron run
+const MAX_RETRY_AFTER_MS = 30000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -23,8 +25,15 @@ function hint(status, body) {
   return '';
 }
 
+/** How long GitHub asked us to wait (Retry-After, in seconds), capped; null when it did not say. */
+export function retryAfterMs(res) {
+  const secs = Number(res.headers?.get?.('retry-after'));
+  if (!Number.isFinite(secs) || secs <= 0) return null;
+  return Math.min(secs * 1000, MAX_RETRY_AFTER_MS);
+}
+
 /** Start one workflow run. Retries network errors, 429 and 5xx. Resolves to a log line; rejects with an Error. */
-export async function dispatch(target, env, { fetchFn = fetch, delays = RETRY_DELAYS_MS, wait = sleep } = {}) {
+export async function dispatch(target, env, { fetchFn = fetch, delays = RETRY_DELAYS_MS, wait = sleep, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const tokenName = target.token || DEFAULT_TOKEN;
   const token = env[tokenName];
   const label = `${target.repo} ${target.workflow}`;
@@ -53,7 +62,7 @@ export async function dispatch(target, env, { fetchFn = fetch, delays = RETRY_DE
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
-      res = await fetchFn(url, init);
+      res = await fetchFn(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (err) {
       if (attempt < delays.length) {
         await wait(delays[attempt]);
@@ -63,9 +72,10 @@ export async function dispatch(target, env, { fetchFn = fetch, delays = RETRY_DE
     }
     if (res.ok) return `${label} on ${body.ref}: started.`;
     const text = (await res.text()).slice(0, 300);
-    const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt < delays.length) {
-      await wait(delays[attempt]);
+    const limited = res.status === 429 || (res.status === 403 && /rate limit/i.test(text));
+    const asked = limited ? retryAfterMs(res) : null;
+    if ((limited || res.status >= 500) && attempt < delays.length) {
+      await wait(Math.max(delays[attempt], asked ?? 0));
       continue;
     }
     const why = hint(res.status, text);
