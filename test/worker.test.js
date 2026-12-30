@@ -165,5 +165,11 @@ test('alertFailures never throws when the webhook is down', async () => {
 test('alertFailures gives up on a webhook that never answers', async () => {
   const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
   const env = { ALERT_WEBHOOK_URL: 'https://h.example/x' };
-  assert.equal(await alertFailures(['x'], 1, 'c', env, { fetchFn: hang, timeoutMs: 20 }), false);
+  // AbortSignal.timeout does not keep the event loop alive, so hold it open while the test waits.
+  const keepAlive = setInterval(() => {}, 5);
+  try {
+    assert.equal(await alertFailures(['x'], 1, 'c', env, { fetchFn: hang, timeoutMs: 20 }), false);
+  } finally {
+    clearInterval(keepAlive);
+  }
 });
