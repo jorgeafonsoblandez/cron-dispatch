@@ -106,9 +106,9 @@ export async function runCron(cron, env, options = {}) {
 /**
  * Tell a webhook that dispatches failed. Optional: only when the secret ALERT_WEBHOOK_URL is set.
  * The JSON body has `text` (Slack, Mattermost, Google Chat) and `content` (Discord) with the same message.
- * Never throws: a broken alert must not hide the failure that caused it.
+ * Gives up after 15 s. Never throws: a broken alert must not hide the failure that caused it.
  */
-export async function alertFailures(failed, total, cron, env, { fetchFn = fetch } = {}) {
+export async function alertFailures(failed, total, cron, env, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const url = env.ALERT_WEBHOOK_URL;
   if (!url || failed.length === 0) return false;
   const message = `cron-dispatch: ${failed.length} of ${total} dispatches failed (cron "${cron}").\n${failed.join('\n')}`.slice(0, 1800);
@@ -117,6 +117,7 @@ export async function alertFailures(failed, total, cron, env, { fetchFn = fetch 
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'User-Agent': 'cron-dispatch' },
       body: JSON.stringify({ text: message, content: message }),
+      signal: AbortSignal.timeout(timeoutMs), // a webhook that never answers must not hold the run open
     });
     if (!res.ok) console.error(`Alert webhook answered ${res.status}.`);
     return res.ok;

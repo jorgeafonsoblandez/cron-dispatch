@@ -101,7 +101,7 @@ npx wrangler secret put ALERT_WEBHOOK_URL
 
 When any dispatch still fails after its retries, the Worker POSTs JSON `{ "text": "...", "content": "..." }` to that
 URL with the failure reasons (`text` is what Slack, Mattermost and Google Chat read, `content` is for Discord).
-Any other service that accepts a JSON POST works too. Without the secret nothing is sent. A failing webhook is
+Any other service that accepts a JSON POST works too. Without the secret nothing is sent. A failing webhook, or one that does not answer within 15 s, is
 logged and never hides the original error.
 
 ## Test it before you rely on it

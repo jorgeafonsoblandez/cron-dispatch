@@ -161,3 +161,9 @@ test('alertFailures never throws when the webhook is down', async () => {
   const env = { ALERT_WEBHOOK_URL: 'https://h.example/x' };
   assert.equal(await alertFailures(['x'], 1, 'c', env, { fetchFn: f }), false);
 });
+
+test('alertFailures gives up on a webhook that never answers', async () => {
+  const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  const env = { ALERT_WEBHOOK_URL: 'https://h.example/x' };
+  assert.equal(await alertFailures(['x'], 1, 'c', env, { fetchFn: hang, timeoutMs: 20 }), false);
+});
