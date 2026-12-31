@@ -49,3 +49,11 @@ test('checkCrons: a target cron that is not a trigger is an error; an unused tri
   assert.match(bad.errors[0], /never runs/);
   assert.deepEqual(checkCrons([{ repo: 'a/b', workflow: 'a.yml' }], ['0 7 * * *']).warnings, []);
 });
+
+test('checkCrons: a trigger that is not a valid cron is an error, even without --next', () => {
+  const targets = [{ repo: 'a/b', workflow: 'a.yml' }];
+  const r = checkCrons(targets, ['0 25 * * *', '*/0 * * * *', '0 6 * * *']);
+  assert.equal(r.errors.length, 2);
+  assert.match(r.errors[0], /"0 25 \* \* \*" is not a valid cron: hour 25 is out of range/);
+  assert.deepEqual(checkCrons(targets, ['0 6 * * 1-5']).errors, []);
+});

@@ -1,5 +1,7 @@
 // Reads and checks the TARGETS list. Shared by the Worker and scripts/check.mjs.
 
+import { parseCron } from './schedule.js';
+
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SECRET_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -98,6 +100,13 @@ export function checkCrons(targets, triggerCrons) {
   const warnings = [];
   const triggers = (triggerCrons || []).map(normCron);
   if (triggers.length === 0) errors.push('triggers.crons is empty: the Worker will never run.');
+  for (const c of new Set(triggers)) {
+    try {
+      parseCron(c);
+    } catch (err) {
+      errors.push(`triggers.crons "${c}" is not a valid cron: ${err.message}.`);
+    }
+  }
   const used = new Set();
   let catchAll = false;
   targets.forEach((t, i) => {

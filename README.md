@@ -53,7 +53,7 @@ No dependencies. No public URL: the Worker only runs on its crons.
    ```
 
 `npm run check` catches the mistake Cloudflare stays silent about: a target whose `cron` is not listed in
-`triggers.crons`, which would never run.
+`triggers.crons`, which would never run. It also rejects a trigger that is not a valid cron (`0 25 * * *`).
 
 To see when each cron fires next and which targets it starts (UTC), add `--next`:
 
